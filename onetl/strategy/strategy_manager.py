@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2021-present MTS PJSC
+# SPDX-License-Identifier: Apache-2.0
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, ClassVar
+
+from onetl.strategy.snapshot_strategy import SnapshotStrategy
+
+if TYPE_CHECKING:
+    from onetl.strategy.base_strategy import BaseStrategy
+
+log = logging.getLogger(__name__)
+
+
+class StrategyManager:
+    default_strategy: ClassVar[type[BaseStrategy]] = SnapshotStrategy
+
+    _stack: ClassVar[list[BaseStrategy]] = []
+
+    @classmethod
+    def push(cls, strategy: BaseStrategy) -> None:
+        cls._stack.append(strategy)
+
+    @classmethod
+    def pop(cls) -> BaseStrategy:
+        return cls._stack.pop()
+
+    @classmethod
+    def get_current_level(cls) -> int:
+        return len(cls._stack)
+
+    @classmethod
+    def get_current(cls) -> BaseStrategy:
+        if cls._stack:
+            return cls._stack[-1]
+
+        return cls.default_strategy()

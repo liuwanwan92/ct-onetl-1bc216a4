@@ -1,0 +1,4 @@
+**/*hive*
+**/*hive*/**
+**/*iceberg*
+**/*iceberg*/**

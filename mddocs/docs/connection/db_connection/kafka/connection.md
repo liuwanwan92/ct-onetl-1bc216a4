@@ -1,0 +1,6 @@
+# Kafka Connection { #DBR-onetl-connection-db-connection-kafka-connection-0 }
+
+
+::: onetl.connection.db_connection.kafka.connection.Kafka
+    options:
+        members: [get_packages, get_exclude_packages, check, close]
