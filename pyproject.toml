@@ -42,6 +42,7 @@ requires-python = ">=3.7"
 dependencies = [
     "etl-entities>=2.5,<2.7",
     "evacuator>=1.0,<1.1",
+    "filelock",
     "frozendict",
     "humanize",
     # 3.5.0 fails with "entry_points() got an unexpected keyword argument 'group'"

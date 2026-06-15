@@ -13,6 +13,7 @@ from etl_entities.hwm_store import (
     HWMStoreClassRegistry,
     register_hwm_store_class,
 )
+from filelock import FileLock
 from platformdirs import user_data_dir
 
 try:
@@ -162,6 +163,7 @@ class YAMLHWMStore(BaseHWMStore, FrozenModel):
 
     ITEMS_DELIMITER_PATTERN: ClassVar[re.Pattern] = re.compile("[#@|]+")
     PROHIBITED_SYMBOLS_PATTERN: ClassVar[re.Pattern] = re.compile(r"[=:/\\]+")
+    LOCK_TIMEOUT: ClassVar[int] = 60
 
     @validator("path", pre=True, always=True)
     def validate_path(cls, path):
@@ -172,20 +174,29 @@ class YAMLHWMStore(BaseHWMStore, FrozenModel):
     @slot
     def get_hwm(self, name: str) -> HWM | None:
         """Get HWM value by name."""
-        data = self._load(name)
+        lock_path = self.get_file_path(name).with_suffix(".yml.lock")
+        with FileLock(lock_path, timeout=self.LOCK_TIMEOUT):
+            data = self._load(name)
 
-        if not data:
-            return None
+            if not data:
+                return None
 
-        latest = sorted(data, key=operator.itemgetter("modified_time"))[-1]
-        return HWMTypeRegistry.parse(latest)
+            latest = sorted(data, key=operator.itemgetter("modified_time"))[-1]
+            return HWMTypeRegistry.parse(latest)
 
     @slot
     def set_hwm(self, hwm: HWM) -> LocalPath:
         """Save HWM value. Returns path to the YAML file."""
-        data = self._load(hwm.name)
-        self._dump(hwm.name, [*hwm.serialize(), *data])
-        return self.get_file_path(hwm.name)
+        lock_path = self.get_file_path(hwm.name).with_suffix(".yml.lock")
+        with FileLock(lock_path, timeout=self.LOCK_TIMEOUT):
+            data = self._load(hwm.name)
+            serialized = hwm.serialize()
+            if isinstance(serialized, dict):
+                new_entries = [serialized]
+            else:
+                new_entries = list(serialized)
+            self._dump(hwm.name, [*new_entries, *data])
+            return self.get_file_path(hwm.name)
 
     @classmethod
     def cleanup_file_name(cls, name: str) -> str:

@@ -443,21 +443,24 @@ class IncrementalBatchStrategy(BatchHWMStrategy):
     !!! warning
 
         Unlike [SnapshotBatchStrategy][onetl.strategy.snapshot_strategy.SnapshotBatchStrategy],
-        it **saves** current HWM value after **each batch** into [HWM Store][hwm].
+        it **saves** current HWM value into [HWM Store][hwm],
+        but **only after ALL batches complete successfully**.
 
-        So if code inside the context manager raised an exception, like:
+        If any batch fails (writer error, reader error, cancellation, or ``KeyboardInterrupt``),
+        the HWM is **NOT** updated in HWM Store at all — it stays at the value it had
+        before entering the strategy context. This guarantees:
+
+        * No data is skipped on retry — the next run starts from the exact same HWM.
+        * Repeated runs are idempotent when given the same source data.
 
         ```python
-        with IncrementalBatchStrategy() as batches:
+        with IncrementalBatchStrategy(step=100) as batches:
             for _ in batches:
-                df = reader.run()  # something went wrong here
-                writer.run(df)  # or here
-                # or here...
+                df = reader.run()
+                writer.run(df)  # if this fails on ANY batch, HWM is NOT advanced
         ```
 
-        DBReader will **NOT** update HWM in HWM Store for the failed batch.
-
-        All of that allows to resume reading process from the *last successful batch*.
+        All of that allows to safely resume reading process from the *last known good state*.
 
     !!! warning
 
@@ -733,10 +736,6 @@ class IncrementalBatchStrategy(BatchHWMStrategy):
 
         if self.hwm and self.hwm.value is not None and self.offset is not None:
             self.hwm -= self.offset
-
-    def __next__(self):
-        self.save_hwm()
-        return super().__next__()
 
     @classmethod
     def _log_exclude_fields(cls) -> set[str]:
